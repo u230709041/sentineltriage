@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block content %}
+{% if not run %}
+  <section class="empty">
+    <h1>No runs yet</h1>
+    <p>Process some alerts first:</p>
+    <pre>triage demo            # synthetic day with known attacks
+triage run -c config.yaml  # your own inputs</pre>
+  </section>
+{% else %}
+  {% set p = run.by_priority %}
+  {% set urgent = (p.get('P1', 0) + p.get('P2', 0)) %}
+  <section class="funnel" aria-label="Alert funnel">
+    <div class="step"><span class="num">{{ "{:,}".format(run.alerts_in) }}</span><span class="lbl">alerts in</span></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step"><span class="num">{{ "{:,}".format(run.alerts_kept) }}</span><span class="lbl">after suppression</span></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step"><span class="num">{{ "{:,}".format(run.incident_count) }}</span><span class="lbl">incidents</span></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step strong"><span class="num">{{ urgent }}</span><span class="lbl">need attention now (P1–P2)</span></div>
+  </section>
+
+  <section class="prio-row">
+    {% for key in ['P1', 'P2', 'P3', 'P4'] %}
+      <a class="prio-card prio-{{ key|lower }} {{ 'selected' if filters.priority == key }}"
+         href="/?run={{ run.id }}&priority={{ key if filters.priority != key else '' }}">
+        <span class="pill pill-{{ key|lower }}">{{ key }}</span>
+        <span class="num">{{ p.get(key, 0) }}</span>
+      </a>
+    {% endfor %}
+  </section>
+
+  <form class="filters" method="get" action="/">
+    <input type="hidden" name="run" value="{{ run.id }}">
+    <label>Priority
+      <select name="priority">
+        <option value="">All</option>
+        {% for key in ['P1', 'P2', 'P3', 'P4'] %}<option {{ 'selected' if filters.priority == key }}>{{ key }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Status
+      <select name="status">
+        <option value="">All</option>
+        {% for s in ['open', 'acknowledged', 'resolved'] %}<option {{ 'selected' if filters.status == s }}>{{ s }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="grow">Search title
+      <input type="search" name="q" value="{{ filters.q }}" placeholder="IP, user, host, stage…">
+    </label>
+    <button type="submit">Filter</button>
+  </form>
+
+  <section class="card table-card">
+    <table class="incidents">
+      <thead>
+        <tr><th>#</th><th>Priority</th><th>Score</th><th>Incident</th><th>Sources</th><th class="r">Alerts</th><th>Started</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr class="{{ 'done' if row.status == 'resolved' }}">
+            <td class="muted mono">{{ row.rank }}</td>
+            <td><span class="pill pill-{{ row.priority|lower }}">{{ row.priority }}</span></td>
+            <td>
+              <div class="score"><span class="bar"><span class="w-{{ (row.score // 5) * 5 }} fill-{{ row.priority|lower }}"></span></span><span class="mono">{{ row.score }}</span></div>
+            </td>
+            <td class="title-cell">
+              <a href="/incidents/{{ row.id }}">{{ row.title }}</a>
+              <div class="stages">
+                {% for s in row.stages %}<span class="stage stage-{{ s }}">{{ STAGE_NAMES[s] }}</span>{% endfor %}
+              </div>
+            </td>
+            <td>{% for s in row.sources %}<span class="src">{{ s }}</span>{% endfor %}</td>
+            <td class="r mono">{{ "{:,}".format(row.alert_count) }}</td>
+            <td class="nowrap muted">{{ row.start|utc }}</td>
+            <td>
+              <span class="status status-{{ row.status }}">{{ row.status }}</span>
+              {% if row.verdict %}<span class="verdict verdict-{{ row.verdict }}">{{ 'true pos.' if row.verdict == 'tp' else 'false pos.' }}</span>{% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8" class="muted center">No incidents match.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  {% if pages > 1 %}
+    <nav class="pager">
+      {% set base = '/?run=' ~ run.id ~ '&priority=' ~ filters.priority ~ '&status=' ~ filters.status ~ '&q=' ~ filters.q|urlencode %}
+      {% if page > 1 %}<a href="{{ base }}&page={{ page - 1 }}">← Previous</a>{% endif %}
+      <span class="muted">Page {{ page }} of {{ pages }} · {{ "{:,}".format(total) }} incidents</span>
+      {% if page < pages %}<a href="{{ base }}&page={{ page + 1 }}">Next →</a>{% endif %}
+    </nav>
+  {% endif %}
+
+  {% if run.suppressed %}
+    <section class="note">
+      <strong>Suppressed:</strong>
+      {% for name, n in run.suppressed.items() %}{{ name }} ({{ "{:,}".format(n) }} alerts){% if not loop.last %}, {% endif %}{% endfor %}
+    </section>
+  {% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Evaluation</h1>
+{% if not run or not run.evaluation %}
+  <section class="card">
+    <p>This run has no ground truth, so there is nothing to measure against.</p>
+    <p class="muted">Evaluation needs a file that says which input records belong to which attack. The demo creates one:</p>
+    <pre>triage demo
+# or, for your own data:
+triage run -c config.yaml --truth ground-truth.json</pre>
+  </section>
+{% else %}
+  {% set e = run.evaluation %}
+  {% set s = e.summary %}
+  <p class="lead">
+    {{ "{:,}".format(s.alerts_in) }} alerts became {{ "{:,}".format(s.incidents) }} incidents
+    ({{ "{:.1%}".format(s.reduction) }} fewer items to open). The question is whether the real attacks end up at the top.
+  </p>
+
+  <section class="card table-card">
+    <div class="card-head"><h2>Finding the attacks</h2><span class="muted">Lower rank is better. 1 = first thing the analyst sees.</span></div>
+    <table>
+      <thead>
+        <tr>
+          <th></th><th class="r">recall@5</th><th class="r">recall@10</th><th class="r">MRR</th>
+          <th>What it means</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for key, name, meaning in [
+          ('triage', 'SentinelTriage', 'Correlated incidents, ranked by the explainable score'),
+          ('severity_only', 'Severity only', 'The same incidents, ranked only by their worst alert'),
+          ('alert_queue', 'Alert queue', 'No correlation: one line per alert, worst severity first'),
+        ] %}
+          <tr class="{{ 'highlight' if key == 'triage' }}">
+            <td><strong>{{ name }}</strong></td>
+            <td class="r mono">{{ "{:.0%}".format(s[key]['recall@5']) }}</td>
+            <td class="r mono">{{ "{:.0%}".format(s[key]['recall@10']) }}</td>
+            <td class="r mono">{{ "%.2f"|format(s[key].mrr) }}</td>
+            <td class="muted">{{ meaning }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted small pad">recall@k: share of attacks found in the first k items. MRR: mean of 1/rank (1.0 means every attack was first).</p>
+  </section>
+
+  <section class="card table-card">
+    <div class="card-head"><h2>Per attack campaign</h2></div>
+    <table>
+      <thead>
+        <tr><th>Campaign</th><th class="r">Rank</th><th class="r">Severity only</th><th class="r">Alert queue</th>
+            <th class="r">Incidents</th><th class="r">Coverage</th><th class="r">Purity</th><th>Priority</th></tr>
+      </thead>
+      <tbody>
+        {% for c in e.campaigns %}
+          <tr>
+            <td><strong>{{ c.campaign }}</strong><br><span class="muted small">{{ c.description }}</span></td>
+            <td class="r mono">{{ c.rank or '–' }}</td>
+            <td class="r mono">{{ c.severity_rank or '–' }}</td>
+            <td class="r mono">{{ "{:,}".format(c.queue_position) if c.queue_position else '–' }}</td>
+            <td class="r mono">{{ c.fragments }}</td>
+            <td class="r mono">{{ "{:.0%}".format(c.coverage) }}</td>
+            <td class="r mono">{{ "{:.0%}".format(c.purity) }}</td>
+            <td>{% if c.priority %}<span class="pill pill-{{ c.priority|lower }}">{{ c.priority }}</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted small pad">
+      Incidents: how many incidents the campaign was split into (1 is ideal). Coverage: share of its alerts in its main incident.
+      Purity: share of that incident's alerts that really belong to the campaign.
+    </p>
+  </section>
+  <p class="muted small">Measured on the data of run #{{ run.id }}. On the built-in demo the data is synthetic: it shows the method, not real-world accuracy.</p>
+{% endif %}
+{% endblock %}

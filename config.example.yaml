@@ -1,0 +1,63 @@
+# SentinelTriage configuration. Copy to config.yaml and adjust.
+# Relative paths are relative to this file.
+
+# Where the alerts come from. Types: suricata, windows, sentinelauth, generic.
+inputs:
+  - type: suricata
+    path: /var/log/suricata/eve.json
+  - type: windows
+    path: windows-security.jsonl            # made by scripts/export-windows-security.ps1
+  - type: sentinelauth
+    path: sentinelauth-alerts.json          # made by: triage fetch-sentinelauth
+    asset: web-01                           # the machine SentinelAuth runs on
+  # - type: generic
+  #   path: other-tool-alerts.jsonl
+
+# Addresses that belong to you. Everything else counts as external.
+internal_networks: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+
+# Your machines. One name for a machine that shows up as an IP in one source
+# and as a host name in another. Criticality: low, medium or high.
+assets:
+  - {name: web-01, ips: [10.0.0.10], hostnames: [WEB-01], criticality: high}
+  - {name: dc-01, ips: [10.0.0.5], hostnames: [DC-01], criticality: high}
+  - {name: file-01, ips: [10.0.0.20], hostnames: [FILE-01], criticality: medium}
+
+# Files with known-bad IPs or networks, one per line ('#' starts a comment).
+threat_intel: []
+#  - threat-intel.txt
+
+# Known harmless activity. An alert is dropped when it matches every field given.
+# Fields: source, rule_id, signature (regular expression), src_ip, dst_ip (IP or CIDR), user.
+suppress: []
+#  - name: Our own vulnerability scanner
+#    src_ip: 10.0.0.250
+#  - name: Dropbox is allowed here
+#    source: suricata
+#    signature: "Dropbox"
+
+# Account names that never identify a person (Windows).
+# ignored_users: ["-", system, anonymous logon, local service, network service]
+
+correlation:
+  dedup_window_minutes: 15      # repeats closer than this become one group
+  link_window_minutes: 60       # groups sharing an IP/user/host closer than this join one incident
+  pivot_window_hours: 2         # after a compromise, activity from that machine joins for this long
+  pivot_lookback_minutes: 30    # ...and activity from it this long before the first sign
+  hub_degree: 25                # entities seen with more partners than this are not used for linking
+
+scoring:
+  noisy_rule_share: 0.03        # a rule producing at least this share of all groups...
+  noisy_min_sources: 10         # ...from at least this many sources counts as noisy
+  p1: 70                        # score needed for P1, P2, P3; below P3 is P4
+  p2: 45
+  p3: 20
+
+windows:
+  brute_force_threshold: 5          # failed logons from one IP (or for one account) ...
+  brute_force_window_minutes: 10    # ... within this time
+  success_after_failure_minutes: 30 # a network logon this soon after a brute force = compromise
+  # privileged_groups: [Administrators, Domain Admins, Enterprise Admins, Schema Admins,
+  #                     Account Operators, Backup Operators, Remote Desktop Users]
+
+database: triage.db

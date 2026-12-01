@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Runs</h1>
+<section class="card table-card">
+  <table>
+    <thead><tr><th>#</th><th>When</th><th>Label</th><th class="r">Alerts in</th><th class="r">Kept</th><th class="r">Incidents</th><th>P1 / P2 / P3 / P4</th><th>Evaluated</th></tr></thead>
+    <tbody>
+      {% for r in runs %}
+        <tr>
+          <td class="mono"><a href="/?run={{ r.id }}">{{ r.id }}</a></td>
+          <td class="nowrap">{{ r.created_at|utc }}</td>
+          <td>{{ r.label }}</td>
+          <td class="r mono">{{ "{:,}".format(r.alerts_in) }}</td>
+          <td class="r mono">{{ "{:,}".format(r.alerts_kept) }}</td>
+          <td class="r mono">{{ "{:,}".format(r.incident_count) }}</td>
+          <td class="mono">{% for k in ['P1', 'P2', 'P3', 'P4'] %}{{ r.by_priority.get(k, 0) }}{% if not loop.last %} / {% endif %}{% endfor %}</td>
+          <td>{% if r.evaluation %}<a href="/evaluation?run={{ r.id }}">yes</a>{% else %}<span class="muted">no</span>{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8" class="muted center">No runs yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

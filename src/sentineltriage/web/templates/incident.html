@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}{{ row.priority }} · {{ row.title }} · SentinelTriage{% endblock %}
+{% block content %}
+<a class="back" href="/?run={{ row.run_id }}">← All incidents</a>
+
+<section class="incident-head card">
+  <div class="head-main">
+    <div class="head-badges">
+      <span class="pill pill-{{ row.priority|lower }} big">{{ row.priority }}</span>
+      <span class="big-score mono">{{ row.score }}<small>/100</small></span>
+    </div>
+    <div>
+      <h1>{{ row.title }}</h1>
+      <p class="muted">
+        Rank #{{ row.rank }} · {{ row.start|utc }} → {{ row.end|utc }} ({{ duration(row.start, row.end) }})
+        · {{ "{:,}".format(row.alert_count) }} alerts · {{ row.groups|length }} groups
+      </p>
+    </div>
+  </div>
+
+  <div class="actions" data-incident="{{ row.id }}">
+    <div class="state">
+      <span class="status status-{{ row.status }}" data-field="status">{{ row.status }}</span>
+      <span class="verdict {{ 'verdict-' ~ row.verdict if row.verdict }}" data-field="verdict">
+        {{ 'true positive' if row.verdict == 'tp' else 'false positive' if row.verdict == 'fp' else '' }}
+      </span>
+    </div>
+    <div class="buttons">
+      <button data-set="status" data-value="acknowledged">Acknowledge</button>
+      <button data-set="status" data-value="resolved">Resolve</button>
+      <button data-set="verdict" data-value="tp" class="tp">True positive</button>
+      <button data-set="verdict" data-value="fp" class="fp">False positive</button>
+    </div>
+    <label class="note-label">Analyst note
+      <textarea data-note rows="2" maxlength="5000" placeholder="What did you find?">{{ row.note }}</textarea>
+    </label>
+    <div class="note-row"><button data-save-note>Save note</button><span class="muted" data-message role="status"></span></div>
+  </div>
+</section>
+
+<div class="two-col">
+  <section class="card">
+    <h2>Why this score</h2>
+    <table class="factors">
+      <tbody>
+        {% for f in row.factors %}
+          <tr>
+            <td class="r mono {{ 'neg' if f.points < 0 else 'pos' }}">{{ '+' if f.points > 0 }}{{ f.points }}</td>
+            <td><strong>{{ f.code.replace('_', ' ') }}</strong><br><span class="muted">{{ f.detail }}</span></td>
+          </tr>
+        {% endfor %}
+        <tr class="total"><td class="r mono">{{ row.score }}</td><td>Total (kept between 0 and 100)</td></tr>
+      </tbody>
+    </table>
+    {% if row.verdict %}
+      <p class="muted small">Your verdict is saved per rule and affects the score of similar incidents in the next run.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Attack stages</h2>
+    <ol class="chain">
+      {% for n in range(1, 8) %}
+        <li class="{{ 'on' if n in row.stages }}"><span class="dot"></span>{{ STAGE_NAMES[n] }}</li>
+      {% endfor %}
+    </ol>
+    <h2>Involved</h2>
+    <dl class="entities">
+      {% for kind, label in [('ip', 'IP addresses'), ('asset', 'Assets'), ('host', 'Hosts'), ('user', 'Users')] %}
+        {% set values = row.entities|selectattr(0, 'equalto', kind)|map(attribute=1)|list %}
+        {% if values %}
+          <dt>{{ label }}</dt>
+          <dd>{% for v in values %}<span class="chip mono">{{ v }}</span>{% endfor %}</dd>
+        {% endif %}
+      {% endfor %}
+    </dl>
+    <h2>Sources</h2>
+    <p>{% for s in row.sources %}<span class="src">{{ s }}</span>{% endfor %}</p>
+  </section>
+</div>
+
+<section class="card table-card">
+  <div class="card-head"><h2>Timeline</h2><span class="muted">Repeats of the same alert are merged into one row.</span></div>
+  <table class="timeline">
+    <thead><tr><th>Time</th><th>Source</th><th>Severity</th><th>Stage</th><th>Alert</th><th>Entities</th><th class="r">Count</th></tr></thead>
+    <tbody>
+      {% for g in row.groups %}
+        <tr class="{{ 'compromise' if g.compromise }}">
+          <td class="nowrap mono">{{ g.start|utc }}{% if g.end != g.start %}<br><span class="muted">→ {{ g.end|utc }}</span>{% endif %}</td>
+          <td><span class="src">{{ g.source }}</span></td>
+          <td><span class="sev sev-{{ g.severity }}">{{ SEVERITY_NAMES[g.severity] }}</span></td>
+          <td class="muted">{{ g.category.replace('_', ' ') }}</td>
+          <td>
+            {{ g.name }}
+            {% if g.compromise %}<span class="flag">success indicator</span>{% endif %}
+            <details>
+              <summary>details</summary>
+              <pre>{{ g.sample | tojson(indent=2) }}</pre>
+            </details>
+          </td>
+          <td>{% for k, v, r in g.entities %}<span class="chip mono" title="{{ k }} · {{ r }}">{{ r }}: {{ v }}</span>{% endfor %}</td>
+          <td class="r mono">{{ "{:,}".format(g.count) }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

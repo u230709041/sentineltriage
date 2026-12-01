@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# Data: never commit real logs or databases
+*.db
+config.yaml
+triage-demo/
+windows-security*.jsonl
+sentinelauth-alerts*.json
+eve.json
+*.pcap
+
+# Editors / OS
+.vscode/
+.idea/
+*:Zone.Identifier
+.DS_Store
